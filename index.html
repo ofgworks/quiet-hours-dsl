@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiet Hours · Library scheduling</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ed;color:#183936;font:16px/1.5 system-ui}main{width:min(1140px,92%);margin:4vh auto}header{border-bottom:1px solid #bfcac3;padding-bottom:16px;display:flex;align-items:center;justify-content:space-between}small,header{font:700 12px/1.5 monospace;letter-spacing:1.5px}header span{color:#427b64}h1{font:normal clamp(48px,7vw,86px)/1 Georgia;letter-spacing:-3px;margin:38px 0 12px}p{margin:0 0 24px;color:#47615b}section{display:grid;grid-template-columns:2fr 3fr;gap:18px}article{min-width:0;padding:24px;background:white;border:1px solid #d8ded7;border-radius:18px}article:first-child{background:#163f39;color:#f0eedf}textarea{resize:vertical;width:100%;background:#10342e;color:#ddfbd5;border:1px solid #47756e;border-radius:10px;font:15px/1.85 monospace;padding:14px;margin:16px 0 6px}button{font:600 14px system-ui;cursor:pointer;background:#d9ecaa;color:#1d3834;border:none;border-radius:7px;padding:10px 16px;margin:4px 6px 8px 0}button+button{background:#325a55;color:white}button:hover{filter:brightness(1.15)}aside{font-size:13px;opacity:.85;margin-top:10px}.strip{position:relative;background:repeating-linear-gradient(90deg,#f3f6f2 0 calc(25% - 1px),#d8e3dc calc(25% - 1px) 25%);margin:6px 0 16px;border-radius:6px}.bar{position:absolute;background:#aedac8;white-space:nowrap;height:30px;border-radius:5px;font:600 12px/30px monospace;overflow:hidden;text-indent:6px;border-right:1px solid white}.closed{background:#e7deb9}.warn{background:#ffbaa4}.axis{display:flex;justify-content:space-between;margin:15px 0 12px;font:12px monospace}h2{font:normal 28px Georgia;margin:8px 0}.issue{padding:10px 14px;border-left:4px solid #d66644;background:#fff1e9;margin:8px 0;font-size:14px}footer{margin-top:22px;font-size:14px;color:#55716b}@media(max-width:780px){section{grid-template-columns:1fr}article{padding:16px}header{font-size:10px}textarea{font-size:14px}}
+</style>
+<main><header>LIBRARY / ROOM PLANNER <span>● OFFLINE</span></header>
+<h1>Quiet Hours</h1><p>Write one line per reservation. Catch double bookings before the doors open.</p>
+<section><article><label for="src"><small>01 &nbsp; DAILY SCRIPT</small></label>
+<textarea id="src" rows="9" maxlength="4000" spellcheck="false"># Morning sessions
+BOOK A 09:00 10:00
+BOOK A 09:45 10:30
+
+BOOK B 08:30 09:30
+CLOSE B 09:30 11:00
+
+BOOK Studio 10:00 12:00</textarea>
+<button id="fix">Try a clear schedule</button><button id="reset">Reset</button>
+<aside>BOOK reserves a room. CLOSE blocks it. Use a room ID and two 24-hour times. Add comments with #. Adjacent sessions are allowed.</aside>
+</article><article><small>02 &nbsp; LIVE TIMELINE</small><h2 id="status" aria-live="polite"></h2><div id="view"></div><div id="issues"></div></article></section>
+<footer>One day per script · Times are local · Sample data only · Changes stay in this tab</footer></main>
+<script src="quiet.js"></script><script>
+const $=s=>document.getElementById(s),src=$('src'),sample=src.value
+function add(root,tag,value,cls=''){const el=document.createElement(tag);el.textContent=value;el.className=cls;root.append(el);return el}
+function draw(){
+ const {rooms,conflicts,errors}=compile(src.value),view=$('view'),issues=$('issues')
+ view.replaceChildren();issues.replaceChildren()
+ const rows=[...rooms.values()].flat(),bad=new Set(conflicts.flatMap(c=>c.lines))
+ $('status').textContent=[errors.length?errors.length+' invalid lines':'',conflicts.length?conflicts.length+' conflict'+(conflicts.length===1?'':'s'):''].filter(Boolean).join(' · ')||(rows.length?'All clear':'Add a booking')
+ for(const e of errors)add(issues,'div','Line '+e.line+' — '+e.message,'issue')
+ if(!rows.length)return
+ const lo=Math.floor(Math.min(...rows.map(r=>r.start))/60)*60,hi=Math.ceil(Math.max(...rows.map(r=>r.end))/60)*60
+ const percent=m=>100*m/(hi-lo)+'%',axis=add(view,'div','','axis')
+ for(let i=0;i<=4;i++)add(axis,'span',clock(lo+(hi-lo)*i/4))
+ for(const [name,list] of rooms){
+  add(view,'small','ROOM '+name)
+  const strip=add(view,'div','','strip');strip.style.height=36*(1+Math.max(...list.map(r=>r.lane)))+'px'
+  for(const r of list){
+   const title='L'+r.line+' '+r.verb+' '+clock(r.start)+'–'+clock(r.end)
+   const bar=add(strip,'div',title,'bar '+(bad.has(r.line)?'warn':r.verb==='CLOSE'?'closed':''))
+   bar.title=title;Object.assign(bar.style,{left:percent(r.start-lo),width:percent(r.end-r.start),top:(3+36*r.lane)+'px'})
+  }
+ }
+ for(const c of conflicts)add(issues,'div',c.room+' · '+(c.end-c.start)+' min overlap from '+clock(c.start)+' to '+clock(c.end)+' on lines '+c.lines.join(' and '),'issue')
+}
+$('fix').onclick=()=>{src.value=sample.replace('09:45','10:00');draw()}
+$('reset').onclick=()=>{src.value=sample;draw()}
+src.oninput=draw;draw()
+</script></html>
